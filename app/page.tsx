@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 
 interface Machine {
-  id: number;
+  machine_id: number;
   name: string;
-  category: number | { id: number; name: string } | string;
+  category: number | { machine_id: number; name: string } | string;
   category_name?: string;
-  hourly_rate: string;
-  daily_rate: string;
+  rate_hourly: string;
+  rate_daily: string;
   status: string;
 }
 
@@ -95,16 +95,16 @@ export default function HomePage() {
             No machinery found in this category.
           </p>
         ) : (
-          filteredMachinery.map((item) => (
+          filteredMachinery.map((item,index) => (
             <div
-              key={item.id}
+              key={item.machine_id ?? index}
               className="p-5 border border-neutral-200 rounded-xl bg-white shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4"
             >
               <div>
                 <h2 className="font-display text-xl font-semibold text-neutral-900">{item.name}</h2>
                 <p className="text-sm text-[var(--color-steel)] font-medium">{getCategoryLabel(item)}</p>
                 <p className="mt-2 text-sm font-medium text-neutral-700">
-                  Rs {item.hourly_rate || (item as any).hourlyRate || '0.00'}/hr · Rs {item.daily_rate || (item as any).dailyRate || '0.00'}/day
+                  Rs {item.rate_hourly}/hr · Rs {item.rate_daily}/day
                 </p>
               </div>
 
@@ -122,7 +122,7 @@ export default function HomePage() {
                 </span>
 
                 <a
-                  href={`/machinery/${item.id}`}
+                  href={`/machinery/${item.machine_id}`}
                   className="text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded transition-opacity hover:opacity-80"
                   style={{ backgroundColor: 'var(--color-yellow)', color: '#111' }}
                 >

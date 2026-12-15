@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useState, use } from 'react';
+import { apiFetch, isLoggedIn} from "@/lib/api";
 
 interface Machine {
-  id: number;
+  machine_id: number;
   name: string;
   category: number | { name: string } | string;
   category_name?: string;
-  hourly_rate?: string;
-  daily_rate?: string;
+  rate_hourly?: string;
+  rate_daily?: string;
   hourlyRate?: string;
   dailyRate?: string;
   status: string;
@@ -17,6 +18,7 @@ interface Machine {
 export default function MachineryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   // Unwrap params using React.use() for Next.js App Router compatibility
   const resolvedParams = use(params);
+  const [bookingError, setBookingError] = useState<string | null>(null);
   const id = resolvedParams.id;
 
   const [machine, setMachine] = useState<Machine | null>(null);
@@ -39,7 +41,7 @@ export default function MachineryDetailPage({ params }: { params: Promise<{ id: 
           const listRes = await fetch('http://127.0.0.1:8000/api/machinery/');
           if (!listRes.ok) throw new Error('Machine details could not be retrieved');
           const listData = await listRes.json();
-          const found = listData.find((m: Machine) => String(m.id) === String(id));
+          const found = listData.find((m: Machine) => String(m.machine_id) === String(id));
           if (!found) throw new Error('Machine not found');
           setMachine(found);
           return;
@@ -58,37 +60,42 @@ export default function MachineryDetailPage({ params }: { params: Promise<{ id: 
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setBookingError(null)
     setSuccess(null);
-    setBookingLoading(true);
 
+    if(!isLoggedIn()) {
+      window.location.href = '/login';
+      return;
+    }
+    if( endDate < startDate) {
+      setBookingError('End Date cannot be before Start Date.');
+      return;
+    }
+    setBookingLoading(true);
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/bookings/', {
+      const res = await apiFetch('/api/bookings/', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(localStorage.getItem('token') && {
-            Authorization: `Bearer ${localStorage.getItem('token')}`,
-          }),
-        },
         body: JSON.stringify({
-          machinery: id,
-          start_date: startDate,
-          end_date: endDate,
+          machine: Number(id),
+          start_datetime: new Date(startDate + 'T00:00:00').toISOString(),
+          end_datetime: new Date(endDate + 'T23:59:59').toISOString(),
         }),
       });
 
-      const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.detail || data.non_field_errors?.[0] || 'Booking conflict or invalid dates');
+        const data = await res.json().catch(() => ({}));
+        const msg =
+            data.detail ||
+            Object.values(data).flat().join(' ') || 'Booking failed. Please try different dates.';
+        throw new Error(msg);
       }
 
       setSuccess('Booking request submitted successfully!');
       setStartDate('');
       setEndDate('');
     } catch (err: any) {
-      setError(err.message);
+      setBookingError(err.message);
     } finally {
       setBookingLoading(false);
     }
@@ -97,8 +104,8 @@ export default function MachineryDetailPage({ params }: { params: Promise<{ id: 
   if (loading) return <div className="p-8 text-center text-[var(--color-steel)]">Loading machine details...</div>;
   if (error || !machine) return <div className="p-8 text-center text-red-500">{error || 'Machine not found.'}</div>;
 
-  const hRate = machine.hourly_rate || machine.hourlyRate || '85.00';
-  const dRate = machine.daily_rate || machine.dailyRate || '600.00';
+  const hRate = machine.rate_hourly;
+  const dRate = machine.rate_daily;
 
   return (
     <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8 py-6">
@@ -117,9 +124,9 @@ export default function MachineryDetailPage({ params }: { params: Promise<{ id: 
       <div className="p-6 border border-neutral-200 rounded-2xl bg-white shadow-sm space-y-6">
         <h2 className="font-display text-xl font-bold text-neutral-900">Book Machinery</h2>
 
-        {error && (
+        {bookingError && (
           <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-lg">
-            ⚠️ {error}
+            ⚠️ {bookingError}
           </div>
         )}
 

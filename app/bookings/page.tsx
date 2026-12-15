@@ -1,16 +1,38 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { apiFetch, isLoggedIn } from '@/lib/api';
 
 interface Booking {
-  id: number;
-  machinery_name?: string;
-  machinery?: { name: string } | number;
-  start_date: string;
-  end_date: string;
+  booking_id: number;
+  machinery_name: string;
+  start_datetime: string;
+  end_datetime: string;
   status: string;
-  created_at?: string;
+  total_cost: string | null;
 }
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+const statusStyle = (status: string) => {
+  switch (status) {
+    case 'Approved':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    case 'Ongoing':
+      return 'bg-blue-100 text-blue-800 border-blue-200';
+    case 'Completed':
+      return 'bg-neutral-100 text-neutral-700 border-neutral-200';
+    case 'Cancelled':
+      return 'bg-rose-100 text-rose-800 border-rose-200';
+    default:
+      return 'bg-amber-100 text-amber-800 border-amber-200'; // Pending
+  }
+};
 
 export default function MyBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -19,21 +41,14 @@ export default function MyBookingsPage() {
 
   useEffect(() => {
     async function fetchBookings() {
+      if (!isLoggedIn()) {
+        setError('Please sign in to view your bookings.');
+        setLoading(false);
+        return;
+      }
       try {
-        const res = await fetch('http://127.0.0.1:8000/api/bookings/', {
-          headers: {
-            'Content-Type': 'application/json',
-            ...(localStorage.getItem('token') && {
-              Authorization: `Bearer ${localStorage.getItem('token')}`,
-            }),
-          },
-        });
-
-        if (!res.ok) {
-          if (res.status === 401) throw new Error('Please sign in to view your bookings.');
-          throw new Error('Failed to load bookings');
-        }
-
+        const res = await apiFetch('/api/bookings/');
+        if (!res.ok) throw new Error('Failed to load bookings');
         const data = await res.json();
         setBookings(data);
       } catch (err: any) {
@@ -45,20 +60,9 @@ export default function MyBookingsPage() {
     fetchBookings();
   }, []);
 
-  const getMachineName = (b: Booking) => {
-    if (b.machinery_name) return b.machinery_name;
-    if (typeof b.machinery === 'object' && b.machinery !== null) return b.machinery.name;
-    return `Machinery #${b.machinery || b.id}`;
-  };
-
-  const getStatusBadge = (status: string) => {
-    const s = status.toLowerCase();
-    if (s === 'approved') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-    if (s === 'rejected') return 'bg-rose-100 text-rose-800 border-rose-200';
-    return 'bg-amber-100 text-amber-800 border-amber-200'; // Default Pending
-  };
-
-  if (loading) return <div className="p-8 text-center text-[var(--color-steel)]">Loading your bookings...</div>;
+  if (loading) {
+    return <div className="p-8 text-center text-[var(--color-steel)]">Loading your bookings...</div>;
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 py-4">
@@ -77,7 +81,7 @@ export default function MyBookingsPage() {
         </div>
       ) : bookings.length === 0 ? (
         <div className="p-12 text-center border border-dashed border-neutral-300 rounded-2xl bg-white space-y-3">
-          <p className="text-[var(--color-steel)] font-medium">No booking requests submitted yet.</p>
+          <p className="text-neutral-600 font-medium">No booking requests submitted yet.</p>
           <a
             href="/"
             className="inline-block text-xs font-bold uppercase tracking-wider px-4 py-2 rounded transition-opacity hover:opacity-90"
@@ -90,20 +94,18 @@ export default function MyBookingsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {bookings.map((b) => (
             <div
-              key={b.id}
-              className="p-5 border border-neutral-200 rounded-2xl bg-white shadow-sm flex flex-col justify-between space-y-4"
+              key={b.booking_id}
+              className="p-5 border border-neutral-200 rounded-2xl bg-white shadow-sm space-y-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="font-display text-xl font-semibold text-neutral-900">
-                    {getMachineName(b)}
+                    {b.machinery_name}
                   </h2>
-                  <p className="text-xs text-[var(--color-steel)] mt-1">Booking ID: #{b.id}</p>
+                  <p className="text-xs text-neutral-500 mt-1">Booking ID: #{b.booking_id}</p>
                 </div>
                 <span
-                  className={`px-3 py-1 rounded-full text-xs font-bold border capitalize ${getStatusBadge(
-                    b.status
-                  )}`}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border ${statusStyle(b.status)}`}
                 >
                   {b.status}
                 </span>
@@ -111,14 +113,18 @@ export default function MyBookingsPage() {
 
               <div className="pt-3 border-t border-neutral-100 grid grid-cols-2 gap-2 text-xs text-neutral-700">
                 <div>
-                  <span className="block text-[var(--color-steel)] font-medium">Start Date</span>
-                  <span className="font-semibold text-neutral-900">{b.start_date}</span>
+                  <span className="block text-neutral-500 font-medium">Start</span>
+                  <span className="font-semibold text-neutral-900">{formatDate(b.start_datetime)}</span>
                 </div>
                 <div>
-                  <span className="block text-[var(--color-steel)] font-medium">End Date</span>
-                  <span className="font-semibold text-neutral-900">{b.end_date}</span>
+                  <span className="block text-neutral-500 font-medium">End</span>
+                  <span className="font-semibold text-neutral-900">{formatDate(b.end_datetime)}</span>
                 </div>
               </div>
+
+              {b.total_cost && (
+                <p className="text-sm font-semibold text-neutral-900">Total: Rs {b.total_cost}</p>
+              )}
             </div>
           ))}
         </div>
